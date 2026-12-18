@@ -152,6 +152,21 @@ class AppCore {
       document.cookie = `token=; Path=/; Max-Age=0; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
       window.location.href = 'login.html';
     });
+    document.getElementById('delete-account-action')?.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      if (!window.confirm('Delete your account and all your tasks? This cannot be undone.')) return;
+      try {
+        const token = localStorage.getItem('token') || '';
+        const res = await fetch('/api/auth/account', { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+        if (!res.ok) throw new Error('Delete failed');
+      } catch (_) {
+        window.alert('Your account could not be deleted. Please try again.');
+        return;
+      }
+      localStorage.removeItem('token');
+      document.cookie = `token=; Path=/; Max-Age=0; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+      window.location.href = 'signup.html';
+    });
   }
 
   /**

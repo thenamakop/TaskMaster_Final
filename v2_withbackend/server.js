@@ -179,6 +179,20 @@ app.post('/api/auth/logout', authRequired, async (req, res) => {
   await db.collection('sessions').deleteOne({ token });
   res.json({ ok: true });
 });
+// Deletes the signed-in user's tasks, sessions and account, then clears the session cookie
+app.delete('/api/auth/account', authRequired, async (req, res) => {
+  try {
+    const userId = new ObjectId(req.userId);
+    await db.collection('tasks').deleteMany({ userId });
+    await db.collection('sessions').deleteMany({ userId });
+    await db.collection('users').deleteOne({ _id: userId });
+    const https = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    res.setHeader('Set-Cookie', `token=; Path=/; Max-Age=0; SameSite=Lax${https ? '; Secure' : ''}`);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Account deletion failed' });
+  }
+});
 app.get('/api/tasks', authRequired, async (req, res) => {
   try {
     const tasks = await db.collection('tasks').find({ userId: new ObjectId(req.userId) }).sort({ _id: -1 }).toArray();
