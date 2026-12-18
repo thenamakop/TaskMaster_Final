@@ -39,7 +39,7 @@ async function withDb(req, res, next) {
   }
 }
 
-app.use(express.json());
+app.use(express.json({ limit: '100kb' }));
 
 // public/ holds the only files anyone can download: the stylesheet, the scripts, and the login and
 // sign-up pages. Vercel serves public/ itself; this line serves it when running locally.
@@ -82,6 +82,29 @@ async function authRequired(req, res, next) {
   }
 }
 
+// Input checks. Errors name the field that's wrong but never repeat what was sent.
+const PRIORITIES = ['High', 'Medium', 'Low'];
+const STATUSES = ['backlog', 'in-progress', 'review', 'done'];
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const isText = (v, min, max) => typeof v === 'string' && v.trim().length >= min && v.trim().length <= max;
+const normalEmail = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+function validDeadline(v) {
+  if (typeof v !== 'string' || v.length > 40) return false;
+  return !Number.isNaN(Date.parse(v.replace(' ', 'T')));
+}
+// Checks the task fields present in body; with creating, title is required. Returns an error or null.
+function taskError(body, creating) {
+  if (creating || body.title !== undefined) {
+    if (!isText(body.title, 1, 200)) return 'Title must be 1 to 200 characters';
+  }
+  if (body.priority !== undefined && !PRIORITIES.includes(body.priority)) return 'Priority must be High, Medium or Low';
+  if (body.status !== undefined && !STATUSES.includes(body.status)) return 'Status must be backlog, in-progress, review or done';
+  if (body.assignee !== undefined && !(typeof body.assignee === 'string' && body.assignee.length <= 80)) return 'Assignee must be at most 80 characters';
+  if (body.starred !== undefined && typeof body.starred !== 'boolean') return 'Starred must be true or false';
+  if (body.deadline !== undefined && body.deadline !== null && body.deadline !== '' && !validDeadline(body.deadline)) return 'Deadline must be a date';
+  return null;
+}
+
 // A task id must be a 24-character hex ObjectId; anything else is a bad request, not a server error
 const validId = (id) => typeof id === 'string' && /^[a-f0-9]{24}$/i.test(id);
 
@@ -97,8 +120,12 @@ app.get('/api/app-data', authRequired, (req, res) => {
 
 app.post('/api/auth/signup', async (req, res) => {
   try {
-    const { name, email, password } = req.body || {};
-    if (!name || !email || !password) return res.status(400).json({ error: 'Missing fields' });
+    const { name: rawName, email: rawEmail, password } = req.body || {};
+    if (!isText(rawName, 1, 80)) return res.status(400).json({ error: 'Name must be 1 to 80 characters' });
+    const name = rawName.trim();
+    const email = normalEmail(rawEmail);
+    if (!EMAIL.test(email) || email.length > 254) return res.status(400).json({ error: 'Enter a valid email address' });
+    if (typeof password !== 'string' || password.length < 8 || password.length > 128) return res.status(400).json({ error: 'Password must be 8 to 128 characters' });
     const existing = await db.collection('users').findOne({ email });
     if (existing) return res.status(409).json({ error: 'Email already registered' });
     const passwordHash = hashPassword(password);
@@ -112,8 +139,9 @@ app.post('/api/auth/signup', async (req, res) => {
 
 app.post('/api/auth/login', async (req, res) => {
   try {
-    const { email, password } = req.body || {};
-    if (!email || !password) return res.status(400).json({ error: 'Missing fields' });
+    const { email: rawEmail, password } = req.body || {};
+    const email = normalEmail(rawEmail);
+    if (!email || typeof password !== 'string' || !password || password.length > 128) return res.status(400).json({ error: 'Missing fields' });
     const user = await db.collection('users').findOne({ email });
     if (!user || !verifyPassword(password, user.passwordHash)) return res.status(401).json({ error: 'Invalid credentials' });
     const token = await createSession(user._id);
@@ -146,10 +174,11 @@ app.get('/api/tasks', authRequired, async (req, res) => {
 
 app.post('/api/tasks', authRequired, async (req, res) => {
   try {
-    const { title, priority = 'Medium', status = 'backlog', assignee = '', starred = false, deadline } = req.body;
-    if (!title || typeof title !== 'string') {
-      return res.status(400).json({ error: 'Title is required' });
-    }
+    const body = req.body || {};
+    const invalid = taskError(body, true);
+    if (invalid) return res.status(400).json({ error: invalid });
+    const { priority = 'Medium', status = 'backlog', assignee = '', starred = false, deadline } = body;
+    const title = body.title.trim();
     const now = new Date();
     const doc = {
       title,
@@ -181,10 +210,14 @@ app.patch('/api/tasks/:id', authRequired, async (req, res) => {
   try {
     const { id } = req.params;
     if (!validId(id)) return res.status(400).json({ error: 'Invalid task id' });
+    const body = req.body || {};
+    const invalid = taskError(body, false);
+    if (invalid) return res.status(400).json({ error: invalid });
     const update = {};
     ['title','priority','status','assignee','starred','deadline'].forEach(k => {
-      if (req.body[k] !== undefined) update[k] = req.body[k];
+      if (body[k] !== undefined) update[k] = body[k];
     });
+    if (typeof update.title === 'string') update.title = update.title.trim();
     if (update.deadline) {
       try {
         let dstr = String(update.deadline).replace(' ', 'T');
@@ -248,6 +281,14 @@ for (const [route, file] of Object.entries(pages)) {
     res.sendFile(file);
   });
 }
+
+// Request-body errors (over 100kb, or not valid JSON) come back as a JSON 400
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.too.large') return res.status(400).json({ error: 'Request body too large' });
+  if (err && err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON' });
+  console.error(err);
+  res.status(500).json({ error: 'Server error' });
+});
 
 // Vercel imports the app; `npm start` runs this file directly and listens on PORT.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
