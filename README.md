@@ -2,6 +2,8 @@
 
 Welcome to **TaskMaster** — a next-generation productivity board and project management tool inspired by modern platforms like Notion, Trello, and Asana. TaskMaster combines a visually appealing interface with powerful features for solo users and teams, making productivity organized, interactive, and fun.
 
+**Live demo:** TODO (added after the first deployment)
+
 ---
 
 ## ⚡ Features
@@ -23,12 +25,14 @@ Welcome to **TaskMaster** — a next-generation productivity board and project m
 - **Frontend**: Vanilla JavaScript, HTML5, Custom CSS (with CSS variables and SVG icons)
 - **Backend**: Node.js, Express
 - **Database**: MongoDB
-- **Authentication**: JWT (JSON Web Tokens)
-- **Other Libraries**: dotenv, localStorage, basic CORS support
+- **Authentication**: session tokens stored in MongoDB, passwords hashed with scrypt
+- **Other Libraries**: dotenv, localStorage
 
 ---
 
 ## 🚀 Quick Start
+
+You need Node.js 20.10 or later and a MongoDB database (a local `mongod` or a MongoDB Atlas cluster).
 
 ### 1. **Clone The Repo**
 
@@ -37,28 +41,37 @@ git clone https://github.com/thenamakop/TaskMaster_Final.git
 cd TaskMaster_Final/v2_withbackend
 ```
 
-### 2. **Install & Run Backend**
+### 2. **Configure Environment**
+
+Copy `.env.example` to `.env` and fill it in. `.env` is ignored by git, so your connection string stays on your machine.
+
+| Variable | What it is | Default |
+|---|---|---|
+| `MONGODB_URI` | MongoDB connection string | `mongodb://127.0.0.1:27017` |
+| `DB_NAME` | Database name | `taskmaster` |
+| `PORT` | Port for the local server | `3000` |
+
+### 3. **Install & Run**
 
 ```bash
 npm install
-node server.js
-```
-
-### 3. **Configure Environment**
-
-In `v2_withbackend/.env`:
-
-```env
-PORT=3000
-MONGODB_URI=mongodb://127.0.0.1:27017
-DB_NAME=taskmaster
-JWT_SECRET=my-secret-key
+npm start
 ```
 
 ### 4. **Open The Dashboard**
 
-- For development, open `index.html` in your browser (use a local server for best performance).
-- Or configure Express to serve static files in production.
+Go to http://localhost:3000, create an account on the sign-up page, and you land on the dashboard.
+
+### Project Layout
+
+- `server.js`: the Express app (API, sessions, and the signed-in pages)
+- `public/`: the stylesheet, the scripts, and the login and sign-up pages, the only files served as they are
+- `views/`: the dashboard, tasks, inbox and analytics pages, sent only to a signed-in user
+- `data/app-data.json`: demo notifications, projects and roadmap, served to signed-in users at `/api/app-data`
+
+### Deploying On Vercel
+
+Import the repo with **Root Directory** `v2_withbackend`; Vercel detects Express from `server.js`. Add `MONGODB_URI` and `DB_NAME` as environment variables. Vercel serves `public/` itself and runs `server.js` for everything else.
 
 ---
 
@@ -96,13 +109,14 @@ POST   /api/auth/login      # Log in
 POST   /api/auth/signup     # Sign up
 GET    /api/auth/me         # Fetch user profile
 POST   /api/auth/logout     # Log out
+GET    /api/app-data        # Demo notifications, projects and roadmap
 GET    /api/tasks           # List tasks
 POST   /api/tasks           # Create task
 PATCH  /api/tasks/:id       # Edit/move/pin/unpin
 DELETE /api/tasks/:id       # Delete task
 ```
 
-JWT token is required for all protected routes. Store in localStorage for user sessions.
+Protected routes need the session token from login or sign-up, sent as `Authorization: Bearer <token>`. The browser keeps it in localStorage, and in a cookie for the page requests.
 
 ---
 
@@ -117,9 +131,10 @@ JWT token is required for all protected routes. Store in localStorage for user s
 
 ## 🦺 Security
 
-- JWT authentication for backend API
-- API validates every route for authentication
-- CORS enabled for local development
+- Passwords are hashed with scrypt; sessions expire after 7 days
+- Every API route and every signed-in page checks the session
+- Only `public/` is downloadable; the server code, `.env`, `data/` and the signed-in pages are not
+- The frontend and the API share one origin, so there is no CORS
 
 ---
 
