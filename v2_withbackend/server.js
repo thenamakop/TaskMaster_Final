@@ -1,10 +1,13 @@
 import 'dotenv/config';
 import express from 'express';
 import path from 'path';
-import { pathToFileURL } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { MongoClient, ObjectId } from 'mongodb';
 import crypto from 'crypto';
 import appData from './data/app-data.json' with { type: 'json' };
+
+// Paths are built from this file's own folder, so they hold wherever the app is run or bundled from
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -40,7 +43,7 @@ app.use(express.json());
 
 // public/ holds the only files anyone can download: the stylesheet, the scripts, and the login and
 // sign-up pages. Vercel serves public/ itself; this line serves it when running locally.
-app.use(express.static(path.join(process.cwd(), 'public'), { index: false }));
+app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -223,13 +226,14 @@ async function sessionFromRequest(req) {
 }
 
 // The signed-in pages live in views/, outside public/, so they're only ever sent after the session
-// check. Each path is written out in full so Vercel bundles the files with the function.
+// check. Each path is written out in full, relative to this file, so Vercel's file tracing finds
+// and bundles them (paths built from process.cwd() were missed when tracing from the repo root).
 const pages = {
-  '/': path.join(process.cwd(), 'views', 'index.html'),
-  '/index.html': path.join(process.cwd(), 'views', 'index.html'),
-  '/tasks.html': path.join(process.cwd(), 'views', 'tasks.html'),
-  '/inbox.html': path.join(process.cwd(), 'views', 'inbox.html'),
-  '/analytics.html': path.join(process.cwd(), 'views', 'analytics.html'),
+  '/': path.join(__dirname, 'views', 'index.html'),
+  '/index.html': path.join(__dirname, 'views', 'index.html'),
+  '/tasks.html': path.join(__dirname, 'views', 'tasks.html'),
+  '/inbox.html': path.join(__dirname, 'views', 'inbox.html'),
+  '/analytics.html': path.join(__dirname, 'views', 'analytics.html'),
 };
 for (const [route, file] of Object.entries(pages)) {
   app.get(route, async (req, res) => {
