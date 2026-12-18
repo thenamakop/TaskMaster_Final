@@ -82,6 +82,9 @@ async function authRequired(req, res, next) {
   }
 }
 
+// A task id must be a 24-character hex ObjectId; anything else is a bad request, not a server error
+const validId = (id) => typeof id === 'string' && /^[a-f0-9]{24}$/i.test(id);
+
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
 });
@@ -177,6 +180,7 @@ app.post('/api/tasks', authRequired, async (req, res) => {
 app.patch('/api/tasks/:id', authRequired, async (req, res) => {
   try {
     const { id } = req.params;
+    if (!validId(id)) return res.status(400).json({ error: 'Invalid task id' });
     const update = {};
     ['title','priority','status','assignee','starred','deadline'].forEach(k => {
       if (req.body[k] !== undefined) update[k] = req.body[k];
@@ -194,13 +198,14 @@ app.patch('/api/tasks/:id', authRequired, async (req, res) => {
       update.completedAt = now.toISOString();
       update.completedAtIST = now.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: true });
     }
-    const result = await db.collection('tasks').findOneAndUpdate(
+    // MongoDB driver 6 returns the updated document itself (or null), not { value }
+    const updated = await db.collection('tasks').findOneAndUpdate(
       { _id: new ObjectId(id), userId: new ObjectId(req.userId) },
       { $set: update },
       { returnDocument: 'after' }
     );
-    if (!result.value) return res.status(404).json({ error: 'Not found' });
-    res.json(result.value);
+    if (!updated) return res.status(404).json({ error: 'Not found' });
+    res.json(updated);
   } catch (err) {
     res.status(500).json({ error: 'Failed to update task' });
   }
@@ -209,6 +214,7 @@ app.patch('/api/tasks/:id', authRequired, async (req, res) => {
 app.delete('/api/tasks/:id', authRequired, async (req, res) => {
   try {
     const { id } = req.params;
+    if (!validId(id)) return res.status(400).json({ error: 'Invalid task id' });
     const result = await db.collection('tasks').deleteOne({ _id: new ObjectId(id), userId: new ObjectId(req.userId) });
     if (!result.deletedCount) return res.status(404).json({ error: 'Not found' });
     res.json({ ok: true });
