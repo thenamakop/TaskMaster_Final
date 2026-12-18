@@ -22,7 +22,17 @@ let dbPromise = null;
 function getDb() {
   if (!dbPromise) {
     const client = new MongoClient(MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
-    dbPromise = client.connect().then(() => client.db(DB_NAME)).catch((err) => {
+    dbPromise = client.connect().then(async () => {
+      const database = client.db(DB_NAME);
+      // Expired sessions delete themselves: MongoDB removes a session once its expiresAt (a Date) passes.
+      // Created once per connection; if it fails, sessions are still rejected after expiry, just not deleted.
+      try {
+        await database.collection('sessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+      } catch (err) {
+        console.error('Could not create the sessions TTL index:', err.message);
+      }
+      return database;
+    }).catch((err) => {
       dbPromise = null;
       throw err;
     });
@@ -59,14 +69,16 @@ function verifyPassword(password, stored) {
 async function createSession(userId) {
   const token = crypto.randomBytes(24).toString('hex');
   const now = Date.now();
-  const expiresAt = now + 1000 * 60 * 60 * 24 * 7;
+  // A Date, not a number: MongoDB's TTL index only expires documents whose field is a Date
+  const expiresAt = new Date(now + 1000 * 60 * 60 * 24 * 7);
   await db.collection('sessions').insertOne({ token, userId, createdAt: now, expiresAt });
   return token;
 }
 async function getSession(token) {
   if (!token) return null;
   const s = await db.collection('sessions').findOne({ token });
-  if (!s || (s.expiresAt && s.expiresAt < Date.now())) return null;
+  // Older sessions stored expiresAt as a number; new Date() reads both forms
+  if (!s || (s.expiresAt && new Date(s.expiresAt).getTime() < Date.now())) return null;
   return s;
 }
 async function authRequired(req, res, next) {
