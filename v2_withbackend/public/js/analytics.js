@@ -2,9 +2,8 @@
 (function(){
   async function fetchTasks(){
     try{
-      const base = (window.location.origin && window.location.origin.startsWith('http')) ? '' : 'http://localhost:3000'
       const token = localStorage.getItem('token') || ''
-      const res = await fetch(`${base}/api/tasks`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      const res = await fetch(`/api/tasks`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
       if(!res.ok) throw new Error('fail')
       return await res.json()
     }catch(e){

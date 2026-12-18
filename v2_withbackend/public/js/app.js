@@ -31,7 +31,8 @@ class AppCore {
    */
   async loadData() {
     try {
-      const response = await fetch('/data/app-data.json');
+      const dataToken = localStorage.getItem('token') || '';
+      const response = await fetch('/api/app-data', { headers: dataToken ? { Authorization: `Bearer ${dataToken}` } : {} });
       if (!response.ok) {
         throw new Error('Failed to load data');
       }
@@ -41,8 +42,7 @@ class AppCore {
       try {
         const token = localStorage.getItem('token') || '';
         if (token) {
-          const base = (window.location.origin && window.location.origin.startsWith('http')) ? '' : 'http://localhost:3000';
-          const meRes = await fetch(`${base}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
+          const meRes = await fetch(`/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
           if (meRes.ok) {
             const me = await meRes.json();
             this.data.user = { name: me.name, email: me.email, avatar: (me.name || 'U').split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase() };
@@ -59,9 +59,8 @@ class AppCore {
 
   async loadTasksFromAPI() {
     try {
-      const base = (window.location.origin && window.location.origin.startsWith('http')) ? '' : 'http://localhost:3000';
       const token = localStorage.getItem('token') || '';
-      const res = await fetch(`${base}/api/tasks`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+      const res = await fetch(`/api/tasks`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
       if (!res.ok) throw new Error('Failed tasks');
       const tasks = await res.json();
       this.data.tasks = tasks.map(t => ({
@@ -146,9 +145,8 @@ class AppCore {
     logoutAction?.addEventListener('click', async (e) => {
       e.stopPropagation();
       try {
-        const base = (window.location.origin && window.location.origin.startsWith('http')) ? '' : 'http://localhost:3000';
         const token = localStorage.getItem('token') || '';
-        if (token) await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+        if (token) await fetch(`/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
       } catch (_) {}
       localStorage.removeItem('token');
       document.cookie = 'token=; Path=/; Max-Age=0';
@@ -637,9 +635,8 @@ class AppCore {
         starBtn.classList.toggle('active', next);
         this.renderPinnedTasks();
         try {
-          const base = (window.location.origin && window.location.origin.startsWith('http')) ? '' : 'http://localhost:3000';
           const tokenStar = localStorage.getItem('token') || '';
-          await fetch(`${base}/api/tasks/${task.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...(tokenStar ? { Authorization: `Bearer ${tokenStar}` } : {}) }, body: JSON.stringify({ starred: next }) });
+          await fetch(`/api/tasks/${task.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...(tokenStar ? { Authorization: `Bearer ${tokenStar}` } : {}) }, body: JSON.stringify({ starred: next }) });
         } catch (_) {}
       });
       card.addEventListener('dragstart', (e) => {
@@ -680,9 +677,8 @@ class AppCore {
         this._updateColumnCounts(board);
         this.updateTasksStatusWidget();
         try {
-          const base = (window.location.origin && window.location.origin.startsWith('http')) ? '' : 'http://localhost:3000';
           const tokenMove = localStorage.getItem('token') || '';
-          await fetch(`${base}/api/tasks/${id}`, {
+          await fetch(`/api/tasks/${id}`, {
             method: 'PATCH', headers: { 'Content-Type': 'application/json', ...(tokenMove ? { Authorization: `Bearer ${tokenMove}` } : {}) }, body: JSON.stringify({ status })
           });
         } catch (err) {
@@ -707,9 +703,8 @@ class AppCore {
           del && del.addEventListener('click', async (e) => {
             e.stopPropagation();
             try {
-              const base = (window.location.origin && window.location.origin.startsWith('http')) ? '' : 'http://localhost:3000';
               const tokenDel = localStorage.getItem('token') || '';
-              const res = await fetch(`${base}/api/tasks/${id}`, { method: 'DELETE', headers: tokenDel ? { Authorization: `Bearer ${tokenDel}` } : {} });
+              const res = await fetch(`/api/tasks/${id}`, { method: 'DELETE', headers: tokenDel ? { Authorization: `Bearer ${tokenDel}` } : {} });
               if (!res.ok) throw new Error('Delete failed');
               this.data.tasks = (this.data.tasks || []).filter(x => String(x.id) !== String(id));
               this._renderBoard(board);
@@ -770,9 +765,8 @@ class AppCore {
               };
               let ok = false, updated = null;
               try {
-                const base = (window.location.origin && window.location.origin.startsWith('http')) ? '' : 'http://localhost:3000';
                 const tokenEdit = localStorage.getItem('token') || '';
-                const res = await fetch(`${base}/api/tasks/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...(tokenEdit ? { Authorization: `Bearer ${tokenEdit}` } : {}) }, body: JSON.stringify(next) });
+                const res = await fetch(`/api/tasks/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...(tokenEdit ? { Authorization: `Bearer ${tokenEdit}` } : {}) }, body: JSON.stringify(next) });
                 ok = res.ok;
                 try { updated = await res.json(); } catch (_) { updated = null; }
               } catch (_) { ok = false; }
@@ -807,9 +801,8 @@ class AppCore {
       const priority = prioritySel?.value || 'Medium';
       if (!title) return;
       try {
-        const base = (window.location.origin && window.location.origin.startsWith('http')) ? '' : 'http://localhost:3000';
         const tokenQuick = localStorage.getItem('token') || '';
-        const res = await fetch(`${base}/api/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(tokenQuick ? { Authorization: `Bearer ${tokenQuick}` } : {}) }, body: JSON.stringify({ title, priority, status: 'backlog' }) });
+        const res = await fetch(`/api/tasks`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(tokenQuick ? { Authorization: `Bearer ${tokenQuick}` } : {}) }, body: JSON.stringify({ title, priority, status: 'backlog' }) });
         if (!res.ok) return;
         const created = await res.json();
         this.data.tasks.push({ id: created._id || created.id, title: created.title, priority: created.priority, status: created.status, assignee: created.assignee || '', starred: created.starred || false, createdAt: created.createdAt || Date.now(), assignedAt: created.assignedAt, assignedAtIST: created.assignedAtIST, deadline: created.deadline });
@@ -845,9 +838,8 @@ class AppCore {
       unpin.addEventListener('click', async () => {
         t.starred = false;
         try {
-          const base = (window.location.origin && window.location.origin.startsWith('http')) ? '' : 'http://localhost:3000';
           const tokenUnpin = localStorage.getItem('token') || '';
-          await fetch(`${base}/api/tasks/${t.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...(tokenUnpin ? { Authorization: `Bearer ${tokenUnpin}` } : {}) }, body: JSON.stringify({ starred: false }) });
+          await fetch(`/api/tasks/${t.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...(tokenUnpin ? { Authorization: `Bearer ${tokenUnpin}` } : {}) }, body: JSON.stringify({ starred: false }) });
         } catch (_) {}
         this.renderPinnedTasks();
       });
@@ -1023,9 +1015,8 @@ document.addEventListener('DOMContentLoaded', () => {
       actions.querySelector('[data-action="delete"]').addEventListener('click', async (e) => {
         e.stopPropagation();
         try {
-          const base = (window.location.origin && window.location.origin.startsWith('http')) ? '' : 'http://localhost:3000';
           const tokenDel = localStorage.getItem('token') || '';
-          const res = await fetch(`${base}/api/tasks/${task.id}`, { method: 'DELETE', headers: tokenDel ? { Authorization: `Bearer ${tokenDel}` } : {} });
+          const res = await fetch(`/api/tasks/${task.id}`, { method: 'DELETE', headers: tokenDel ? { Authorization: `Bearer ${tokenDel}` } : {} });
           if (!res.ok) throw new Error('Delete failed');
           this.data.tasks = (this.data.tasks || []).filter(x => String(x.id) !== String(task.id));
           this._renderBoard(board);
@@ -1039,9 +1030,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!title || title.trim() === task.title) return;
         const next = { title: title.trim() };
         try {
-          const base = (window.location.origin && window.location.origin.startsWith('http')) ? '' : 'http://localhost:3000';
         const tokenEdit = localStorage.getItem('token') || '';
-        const res = await fetch(`${base}/api/tasks/${task.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...(tokenEdit ? { Authorization: `Bearer ${tokenEdit}` } : {}) }, body: JSON.stringify(next) });
+        const res = await fetch(`/api/tasks/${task.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...(tokenEdit ? { Authorization: `Bearer ${tokenEdit}` } : {}) }, body: JSON.stringify(next) });
           if (!res.ok) throw new Error('Edit failed');
           task.title = next.title;
           const titleEl = card.querySelector('.card-title');

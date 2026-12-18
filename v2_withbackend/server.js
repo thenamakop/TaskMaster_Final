@@ -1,59 +1,46 @@
 import 'dotenv/config';
 import express from 'express';
 import path from 'path';
-import { fileURLToPath } from 'url';
+import { pathToFileURL } from 'url';
 import { MongoClient, ObjectId } from 'mongodb';
 import crypto from 'crypto';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+import appData from './data/app-data.json' with { type: 'json' };
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017';
 const DB_NAME = process.env.DB_NAME || 'taskmaster';
 
-let client;
 let db;
+
+// One MongoDB connection per server instance, reused by every request. A failed attempt is
+// forgotten, so the next request tries again instead of the instance staying broken.
+let dbPromise = null;
+function getDb() {
+  if (!dbPromise) {
+    const client = new MongoClient(MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
+    dbPromise = client.connect().then(() => client.db(DB_NAME)).catch((err) => {
+      dbPromise = null;
+      throw err;
+    });
+  }
+  return dbPromise;
+}
+async function withDb(req, res, next) {
+  try {
+    db = await getDb();
+    next();
+  } catch (err) {
+    console.error('MongoDB connection error:', err.message);
+    res.status(503).json({ error: 'Database unavailable' });
+  }
+}
 
 app.use(express.json());
 
-// Basic CORS to support file:// previews or different origins
-app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', '*');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  res.header('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
-  if (req.method === 'OPTIONS') return res.sendStatus(200);
-  next();
-});
-
-// Protect HTML pages; allow login/signup pages
-app.use(async (req, res, next) => {
-  try {
-    const isHtml = (req.method === 'GET' || req.method === 'HEAD') && (req.path === '/' || req.path.endsWith('.html'));
-    const allowed = ['/login.html', '/signup.html'];
-    if (isHtml && !allowed.includes(req.path)) {
-      const h = req.headers['authorization'] || '';
-      const tokenHeader = h.startsWith('Bearer ') ? h.slice(7) : '';
-      const cookie = req.headers['cookie'] || '';
-      const tokenCookie = (cookie.match(/(?:^|;\s*)token=([^;]+)/) || [])[1];
-      const token = tokenHeader || tokenCookie || '';
-      const s = token ? await db.collection('sessions').findOne({ token }) : null;
-      if (!s) {
-        return res.redirect('/login.html');
-      }
-    }
-  } catch (_) {}
-  next();
-});
-
-app.use(express.static(__dirname, { index: false }));
-
-async function connectMongo() {
-  client = new MongoClient(MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
-  await client.connect();
-  db = client.db(DB_NAME);
-}
+// public/ holds the only files anyone can download: the stylesheet, the scripts, and the login and
+// sign-up pages. Vercel serves public/ itself; this line serves it when running locally.
+app.use(express.static(path.join(process.cwd(), 'public'), { index: false }));
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -94,6 +81,12 @@ async function authRequired(req, res, next) {
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok' });
+});
+
+app.use(withDb);
+
+app.get('/api/app-data', authRequired, (req, res) => {
+  res.json(appData);
 });
 
 app.post('/api/auth/signup', async (req, res) => {
@@ -221,39 +214,36 @@ app.delete('/api/tasks/:id', authRequired, async (req, res) => {
   }
 });
 
-connectMongo()
-  .then(() => {
-    app.listen(PORT, () => {
-      console.log(`Server running at http://localhost:${PORT}/`);
-    });
-  })
-  .catch(err => {
-    console.error('MongoDB connection error', err);
-    process.exit(1);
-  });
 async function sessionFromRequest(req) {
   const h = req.headers['authorization'] || '';
   const tokenHeader = h.startsWith('Bearer ') ? h.slice(7) : '';
   const cookie = req.headers['cookie'] || '';
   const tokenCookie = (cookie.match(/(?:^|;\s*)token=([^;]+)/) || [])[1];
-  const token = tokenHeader || tokenCookie || '';
-  return token ? await db.collection('sessions').findOne({ token }) : null;
+  return getSession(tokenHeader || tokenCookie || '');
 }
 
-function sendFile(res, file) {
-  res.sendFile(path.join(__dirname, file));
-}
-
-app.get('/', async (req, res) => {
-  const s = await sessionFromRequest(req);
-  if (!s) return res.redirect('/login.html');
-  sendFile(res, 'index.html');
-});
-
-['/index.html','/tasks.html','/inbox.html','/analytics.html'].forEach(route => {
+// The signed-in pages live in views/, outside public/, so they're only ever sent after the session
+// check. Each path is written out in full so Vercel bundles the files with the function.
+const pages = {
+  '/': path.join(process.cwd(), 'views', 'index.html'),
+  '/index.html': path.join(process.cwd(), 'views', 'index.html'),
+  '/tasks.html': path.join(process.cwd(), 'views', 'tasks.html'),
+  '/inbox.html': path.join(process.cwd(), 'views', 'inbox.html'),
+  '/analytics.html': path.join(process.cwd(), 'views', 'analytics.html'),
+};
+for (const [route, file] of Object.entries(pages)) {
   app.get(route, async (req, res) => {
     const s = await sessionFromRequest(req);
     if (!s) return res.redirect('/login.html');
-    sendFile(res, route.slice(1));
+    res.sendFile(file);
   });
-});
+}
+
+// Vercel imports the app; `npm start` runs this file directly and listens on PORT.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  app.listen(PORT, () => {
+    console.log(`Server running at http://localhost:${PORT}/`);
+  });
+}
+
+export default app;

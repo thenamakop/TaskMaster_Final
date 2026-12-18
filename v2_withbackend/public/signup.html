@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Login</title>
+  <title>Signup</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -23,18 +23,18 @@
     <div class="auth-shell">
       <div class="auth-card">
       <div class="auth-header">
-        <h2 class="auth-title">Welcome back</h2>
-        <p class="auth-subtitle">Sign in to your workspace</p>
+        <h2 class="auth-title">Create your account</h2>
+        <p class="auth-subtitle">Join your team’s workspace</p>
       </div>
-      <div class="form-field"><label>Email</label><input id="login-email" class="input" type="email" /></div>
-      <div class="form-field"><label>Password</label><input id="login-password" class="input" type="password" /></div>
-      <div class="auth-actions"><button class="button" onclick="window.location.href='signup.html'">Create account</button><button class="button button-primary" id="login-btn">Login</button></div>
-      <div class="auth-footer" id="login-status"></div>
+      <div class="form-field"><label>Name</label><input id="su-name" class="input" /></div>
+      <div class="form-field"><label>Email</label><input id="su-email" class="input" type="email" /></div>
+      <div class="form-field"><label>Password</label><input id="su-password" class="input" type="password" /></div>
+      <div class="auth-actions"><button class="button" onclick="window.location.href='login.html'">Login</button><button class="button button-primary" id="su-btn">Signup</button></div>
+      <div class="auth-footer" id="su-status"></div>
       </div>
     </div>
   </div>
   <script>
-    // theme toggle
     (function(){
       const t = document.getElementById('theme-toggle');
       const saved = localStorage.getItem('theme');
@@ -52,15 +52,15 @@
     })();
   </script>
   <script>
-    document.getElementById('login-btn').addEventListener('click', async () => {
-      const email = document.getElementById('login-email').value.trim()
-      const password = document.getElementById('login-password').value
-      const status = document.getElementById('login-status')
+    document.getElementById('su-btn').addEventListener('click', async () => {
+      const name = document.getElementById('su-name').value.trim()
+      const email = document.getElementById('su-email').value.trim()
+      const password = document.getElementById('su-password').value
+      const status = document.getElementById('su-status')
       try{
-        const base = (window.location.origin && window.location.origin.startsWith('http')) ? '' : 'http://localhost:3000'
-        const res = await fetch(`${base}/api/auth/login`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ email, password }) })
+        const res = await fetch(`/api/auth/signup`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ name, email, password }) })
         const json = await res.json()
-        if(!res.ok){ status.textContent = json.error || 'Login failed'; return }
+        if(!res.ok){ status.textContent = json.error || 'Signup failed'; return }
         localStorage.setItem('token', json.token)
         document.cookie = `token=${json.token}; Path=/; Max-Age=${60*60*24*7}`
         window.location.href = 'index.html'
