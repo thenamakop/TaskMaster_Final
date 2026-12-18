@@ -1011,30 +1011,3 @@ class AppCore {
 document.addEventListener('DOMContentLoaded', () => {
   window.app = new AppCore();
 });
-      const actions = card.querySelector('.card-actions');
-      actions.querySelector('[data-action="delete"]').addEventListener('click', async (e) => {
-        e.stopPropagation();
-        try {
-          const tokenDel = localStorage.getItem('token') || '';
-          const res = await fetch(`/api/tasks/${task.id}`, { method: 'DELETE', headers: tokenDel ? { Authorization: `Bearer ${tokenDel}` } : {} });
-          if (!res.ok) throw new Error('Delete failed');
-          this.data.tasks = (this.data.tasks || []).filter(x => String(x.id) !== String(task.id));
-          this._renderBoard(board);
-          this.updateTasksStatusWidget();
-          this.renderPinnedTasks();
-        } catch (_) {}
-      });
-      actions.querySelector('[data-action="edit"]').addEventListener('click', async (e) => {
-        e.stopPropagation();
-        const title = prompt('Edit title', task.title);
-        if (!title || title.trim() === task.title) return;
-        const next = { title: title.trim() };
-        try {
-        const tokenEdit = localStorage.getItem('token') || '';
-        const res = await fetch(`/api/tasks/${task.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...(tokenEdit ? { Authorization: `Bearer ${tokenEdit}` } : {}) }, body: JSON.stringify(next) });
-          if (!res.ok) throw new Error('Edit failed');
-          task.title = next.title;
-          const titleEl = card.querySelector('.card-title');
-          if (titleEl) titleEl.textContent = next.title;
-        } catch (_) {}
-      });
