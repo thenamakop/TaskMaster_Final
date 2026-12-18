@@ -4,6 +4,7 @@ import path from 'path';
 import { fileURLToPath, pathToFileURL } from 'url';
 import { MongoClient, ObjectId } from 'mongodb';
 import crypto from 'crypto';
+import { promisify } from 'util';
 import appData from './data/app-data.json' with { type: 'json' };
 
 // Paths are built from this file's own folder, so they hold wherever the app is run or bundled from
@@ -55,16 +56,19 @@ app.use(express.json({ limit: '100kb' }));
 // sign-up pages. Vercel serves public/ itself; this line serves it when running locally.
 app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
-function hashPassword(password) {
+// Async scrypt, so hashing a password doesn't block other requests on the same instance
+const scrypt = promisify(crypto.scrypt);
+async function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  const hash = (await scrypt(password, salt, 64)).toString('hex');
   return `${salt}:${hash}`;
 }
-function verifyPassword(password, stored) {
+async function verifyPassword(password, stored) {
   const [salt, hash] = (stored || '').split(':');
   if (!salt || !hash) return false;
-  const calc = crypto.scryptSync(password, salt, 64).toString('hex');
-  return crypto.timingSafeEqual(Buffer.from(hash, 'hex'), Buffer.from(calc, 'hex'));
+  const expected = Buffer.from(hash, 'hex');
+  const calc = await scrypt(password, salt, 64);
+  return expected.length === calc.length && crypto.timingSafeEqual(expected, calc);
 }
 async function createSession(userId) {
   const token = crypto.randomBytes(24).toString('hex');
@@ -140,7 +144,7 @@ app.post('/api/auth/signup', async (req, res) => {
     if (typeof password !== 'string' || password.length < 8 || password.length > 128) return res.status(400).json({ error: 'Password must be 8 to 128 characters' });
     const existing = await db.collection('users').findOne({ email });
     if (existing) return res.status(409).json({ error: 'Email already registered' });
-    const passwordHash = hashPassword(password);
+    const passwordHash = await hashPassword(password);
     const result = await db.collection('users').insertOne({ name, email, passwordHash, createdAt: Date.now() });
     const token = await createSession(result.insertedId);
     res.status(201).json({ token, user: { id: result.insertedId, name, email } });
@@ -155,7 +159,7 @@ app.post('/api/auth/login', async (req, res) => {
     const email = normalEmail(rawEmail);
     if (!email || typeof password !== 'string' || !password || password.length > 128) return res.status(400).json({ error: 'Missing fields' });
     const user = await db.collection('users').findOne({ email });
-    if (!user || !verifyPassword(password, user.passwordHash)) return res.status(401).json({ error: 'Invalid credentials' });
+    if (!user || !(await verifyPassword(password, user.passwordHash))) return res.status(401).json({ error: 'Invalid credentials' });
     const token = await createSession(user._id);
     res.json({ token, user: { id: user._id, name: user.name, email: user.email } });
   } catch (e) {
