@@ -2,7 +2,7 @@
 
 Welcome to **TaskMaster** — a next-generation productivity board and project management tool inspired by modern platforms like Notion, Trello, and Asana. TaskMaster combines a visually appealing interface with powerful features for solo users and teams, making productivity organized, interactive, and fun.
 
-**Live demo:** TODO (added after the first deployment)
+**Live demo:** https://task-master-final-six.vercel.app
 
 ---
 
@@ -109,6 +109,7 @@ POST   /api/auth/login      # Log in
 POST   /api/auth/signup     # Sign up
 GET    /api/auth/me         # Fetch user profile
 POST   /api/auth/logout     # Log out
+DELETE /api/auth/account    # Delete your account, your tasks and your sessions
 GET    /api/app-data        # Demo notifications, projects and roadmap
 GET    /api/tasks           # List tasks
 POST   /api/tasks           # Create task
@@ -131,7 +132,10 @@ Protected routes need the session token from login or sign-up, sent as `Authoriz
 
 ## 🦺 Security
 
-- Passwords are hashed with scrypt; sessions expire after 7 days
+- Passwords are hashed with scrypt; sessions expire after 7 days, and expired ones are removed from the database
+- Sign-up and task input is checked (lengths, email format, allowed priorities and statuses); request bodies are capped at 100kb
+- The session cookie is SameSite=Lax, and Secure over HTTPS
+- Rate limiting on login and sign-up isn't implemented yet
 - Every API route and every signed-in page checks the session
 - Only `public/` is downloadable; the server code, `.env`, `data/` and the signed-in pages are not
 - The frontend and the API share one origin, so there is no CORS
@@ -146,8 +150,7 @@ Protected routes need the session token from login or sign-up, sent as `Authoriz
 
 ## ✨ Contributing
 
-Pull requests for features, themes, improvements, or fixes are welcome!  
-Refer to `CONTRIBUTING.md` for guidelines.
+Pull requests for features, themes, improvements, or fixes are welcome!
 
 ---
 
