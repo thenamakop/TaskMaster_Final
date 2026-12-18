@@ -149,7 +149,7 @@ class AppCore {
         if (token) await fetch(`/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
       } catch (_) {}
       localStorage.removeItem('token');
-      document.cookie = 'token=; Path=/; Max-Age=0';
+      document.cookie = `token=; Path=/; Max-Age=0; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
       window.location.href = 'login.html';
     });
   }

@@ -62,7 +62,7 @@
         const json = await res.json()
         if(!res.ok){ status.textContent = json.error || 'Signup failed'; return }
         localStorage.setItem('token', json.token)
-        document.cookie = `token=${json.token}; Path=/; Max-Age=${60*60*24*7}`
+        document.cookie = `token=${json.token}; Path=/; Max-Age=${60*60*24*7}; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`
         window.location.href = 'index.html'
       }catch(e){ status.textContent = 'Network error' }
     })
